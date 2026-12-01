@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#e07b39">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="節約夜ご飯">
+<title>毎日の節約夜ご飯</title>
+<style>
+:root{--bg:#fff8f1;--card:#fff;--ink:#2b2118;--sub:#7a6a5c;--acc:#e07b39;--acc2:#3f7d4e;--line:#f0e2d4}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Hiragino Sans",sans-serif;background:var(--bg);color:var(--ink);padding:14px 14px 40px;max-width:640px;margin:0 auto}
+h1{font-size:21px;margin:6px 0 2px}.note{color:var(--sub);font-size:12.5px;line-height:1.6}
+select{width:100%;padding:11px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--card);margin:10px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+.day-head{display:flex;justify-content:space-between;align-items:baseline}
+.day{font-size:17px;font-weight:700}.main{color:var(--sub);font-size:12.5px;text-align:right}
+.toggle{display:flex;gap:8px;margin:10px 0}
+.toggle button{flex:1;padding:9px;border-radius:999px;border:1.5px solid var(--acc);background:#fff;color:var(--acc);font-size:15px;font-weight:700}
+.toggle button.on-wa{background:var(--acc2);border-color:var(--acc2);color:#fff}
+.toggle button.on-yo{background:var(--acc);color:#fff}
+h2{font-size:16.5px;margin:4px 0 6px}
+.pfc{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.pfc span{background:#fdf0e3;border-radius:8px;padding:4px 8px;font-size:12.5px;font-weight:600}
+.meta{color:var(--sub);font-size:12.5px}
+ul,ol{margin:6px 0;padding-left:20px;font-size:14px;line-height:1.65}
+.tip{background:#f3f8f0;border-radius:10px;padding:8px 10px;font-size:13px;margin-top:8px}
+h3.sec{font-size:16px;margin:20px 0 4px}
+.store{font-weight:700;margin:12px 0 4px}
+.shop{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-bottom:1px dashed var(--line);font-size:14px}
+.shop input{width:20px;height:20px;margin-top:1px;flex:none}
+.shop .p{margin-left:auto;white-space:nowrap;font-weight:600}
+.shop.done .nm{text-decoration:line-through;color:var(--sub)}
+.tag{font-size:11px;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:1px}
+.tag.flyer{background:#fde8d7;color:#a3541d}.tag.reg{background:#eee;color:#666}.tag.sc{background:#e6f0e8;color:#3f7d4e}
+.total{font-size:15px;font-weight:700;margin-top:10px}
+.flyer p{margin:4px 0;font-size:13.5px;line-height:1.6}
+.flyer a{color:var(--acc);word-break:break-all}
+.hidden-note{font-size:12px;color:var(--sub)}
+</style>
+</head>
+<body>
+<h1>🍳 毎日の節約夜ご飯</h1>
+<div class="note">フライパン1つ・電子レンジなし・1人分。PFCはご飯150g込みの目安（うどんの日はうどんが主食）。価格はチラシ取得時点の表示で、売り切れの場合があります。</div>
+<select id="weekSel" aria-label="週を選ぶ"></select>
+<div id="flyerNote" class="note"></div>
+<div id="days"></div>
+<h3 class="sec">🛒 買い物リスト</h3>
+<div class="note">選んだ和風／洋風に合わせて必要なものだけ表示されます。チェックはこの端末に保存されます。</div>
+<div id="shop"></div>
+<div class="total" id="total"></div>
+<div id="notSel" class="hidden-note"></div>
+<h3 class="sec">📰 今週使ったチラシ</h3>
+<div id="flyers"></div>
+<script>
+const LS='dinner-gh-v1';
+let data=null,state=JSON.parse(localStorage.getItem(LS)||'{}');
+state.choices=state.choices||{};state.checks=state.checks||{};
+const save=()=>localStorage.setItem(LS,JSON.stringify(state));
+const yen=n=>'¥'+n.toLocaleString();
+function curWeek(){return data.weeks.find(w=>w.id===state.weekId)||data.weeks[0]}
+function render(){
+  const w=curWeek();
+  document.getElementById('flyerNote').textContent=w.flyerNote||'';
+  const daysEl=document.getElementById('days');daysEl.innerHTML='';
+  w.days.forEach(d=>{
+    const ch=state.choices[w.id+':'+d.date]||d.choice||'wa';
+    const v=d.variants.find(x=>x.style===ch)||d.variants[0];
+    const card=document.createElement('div');card.className='card';
+    card.innerHTML=`<div class="day-head"><div class="day">${d.weekdayLabel}曜 ${d.date.slice(5).replace('-','/')}</div><div class="main">${d.mainIngredient}<br>${d.mainNote||''}</div></div>
+    <div class="toggle"><button data-s="wa" class="${ch==='wa'?'on-wa':''}">和風</button><button data-s="yo" class="${ch==='yo'?'on-yo':''}">洋風</button></div>
+    <h2>${v.title}</h2>
+    <div class="pfc"><span>${v.kcal} kcal</span><span>P ${v.proteinG}g</span><span>F ${v.fatG}g</span><span>C ${v.carbsG}g</span><span>約${v.minutes}分</span><span>食材費目安 ${yen(v.costYen)}</span></div>
+    <div class="meta">材料（1人分）</div><ul>${v.ingredients.map(i=>`<li>${i}</li>`).join('')}</ul>
+    <div class="meta">作り方（フライパン1つ）</div><ol>${v.steps.map(s=>`<li>${s}</li>`).join('')}</ol>
+    ${v.tip?`<div class="tip">💡 ${v.tip}</div>`:''}`;
+    card.querySelectorAll('button').forEach(b=>b.onclick=()=>{state.choices[w.id+':'+d.date]=b.dataset.s;save();render()});
+    daysEl.appendChild(card);
+  });
+  renderShop(w);renderFlyers(w);
+}
+function visible(item,w){
+  if(item.scope==='common')return true;
+  const d=w.days.find(x=>x.date===item.dayDate);
+  if(!d)return true;
+  const ch=state.choices[w.id+':'+d.date]||d.choice||'wa';
+  return item.scope===ch;
+}
+function renderShop(w){
+  const el=document.getElementById('shop');el.innerHTML='';let total=0,hidden=[];
+  const stores=[...new Set(w.shopping.map(s=>s.store))];
+  stores.forEach(st=>{
+    const items=w.shopping.filter(s=>s.store===st);
+    const vis=items.filter(s=>visible(s,w));
+    if(!vis.length)return;
+    const h=document.createElement('div');h.className='store';h.textContent=st;el.appendChild(h);
+    vis.forEach(s=>{
+      total+=s.priceYen||0;
+      const key=w.id+':'+s.store+':'+s.name;
+      const row=document.createElement('label');row.className='shop'+(state.checks[key]?' done':'');
+      row.innerHTML=`<input type="checkbox" ${state.checks[key]?'checked':''}><span class="nm">${s.name}（${s.qty}）<span class="tag sc">${s.scope==='common'?'共通':(s.scope==='wa'?'和風用':'洋風用')}</span><span class="tag ${s.priceType==='flyer'?'flyer':'reg'}">${s.priceType==='flyer'?'チラシ価格':'通常価格の目安'}</span><br><span class="meta">${s.buyTiming}・${s.priceNote}</span></span><span class="p">${yen(s.priceYen)}</span>`;
+      row.querySelector('input').onchange=e=>{state.checks[key]=e.target.checked;save();row.classList.toggle('done',e.target.checked)};
+      el.appendChild(row);
+    });
+    items.filter(s=>!visible(s,w)).forEach(s=>hidden.push(s.name));
+  });
+  document.getElementById('total').textContent='表示中の合計（目安）: '+yen(total);
+  document.getElementById('notSel').textContent=hidden.length?('選んでいない方の食材（非表示）: '+hidden.join('、')):'';
+}
+function renderFlyers(w){
+  const el=document.getElementById('flyers');el.innerHTML='';
+  (w.flyers||[]).forEach(f=>{
+    const c=document.createElement('div');c.className='card flyer';
+    c.innerHTML=`<h2 style="font-size:15.5px">${f.store}</h2><p class="meta">${f.period}</p>${f.highlights.map(h=>`<p>・${h}</p>`).join('')}<p class="meta">${f.note||''}</p>${(f.links||[]).map(l=>`<p><a href="${l.url}" target="_blank" rel="noreferrer noopener">${l.label}</a></p>`).join('')}`;
+    el.appendChild(c);
+  });
+}
+fetch('data/weeks.json').then(r=>r.json()).then(j=>{
+  data=j;data.weeks.sort((a,b)=>b.startDate.localeCompare(a.startDate));
+  const sel=document.getElementById('weekSel');
+  data.weeks.forEach(w=>{const o=document.createElement('option');o.value=w.id;o.textContent=w.label;sel.appendChild(o)});
+  if(!state.weekId)state.weekId=data.weeks[0].id;
+  sel.value=state.weekId;
+  sel.onchange=()=>{state.weekId=+sel.value;save();render()};
+  render();
+}).catch(e=>{document.body.insertAdjacentHTML('beforeend','<p>データを読み込めませんでした。</p>')});
+</script>
+</body>
+</html>
